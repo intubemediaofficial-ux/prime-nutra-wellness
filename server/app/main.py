@@ -1,5 +1,6 @@
 """PrimeNutra Wellness — FastAPI entry point."""
 import os
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -10,15 +11,18 @@ from .config import DATA_DIR, UPLOAD_DIR
 from .database import Base, engine, SessionLocal
 from .models import Redirect
 
-# ─── Create tables ───
-Base.metadata.create_all(bind=engine)
-
-# ─── Seed data ───
 from .seed import run_seed
-run_seed()
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    Base.metadata.create_all(bind=engine)
+    run_seed()
+    yield
+
 
 # ─── App ───
-app = FastAPI(title="PrimeNutra Wellness API", version="2.0.0")
+app = FastAPI(title="PrimeNutra Wellness API", version="2.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -137,8 +141,22 @@ def health():
 
 
 # ─── Serve storefront (HTML/CSS/JS) ───
-# The storefront files sit one level above `server/`
-STOREFRONT_DIR = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", ".."))
+# In development the storefront sits one level above `server/`; in a container
+# build it is copied next to the package.
+def _resolve_storefront_dir() -> str:
+    here = os.path.dirname(__file__)
+    candidates = [
+        os.environ.get("PNW_STOREFRONT_DIR", ""),
+        os.path.join(here, "storefront"),
+        os.path.normpath(os.path.join(here, "..", "..")),
+    ]
+    for c in candidates:
+        if c and os.path.isfile(os.path.join(c, "index.html")):
+            return c
+    return os.path.normpath(os.path.join(here, "..", ".."))
+
+
+STOREFRONT_DIR = _resolve_storefront_dir()
 _STOREFRONT_FILES = [
     "index.html", "shop.html", "product.html", "checkout.html",
     "about.html", "blog.html", "contact.html", "account.html",
