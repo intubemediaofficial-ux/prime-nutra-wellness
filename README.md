@@ -43,7 +43,28 @@ python3 -m http.server 8000
 - **WhatsApp order number** — set `WA_NUMBER` in `js/app.js` (and the `wa.me` links in `product.html` / `checkout.html`)
 - **Theme colours** — CSS variables at the top of `css/styles.css`
 
+## Backend
+
+```bash
+cd server
+python3 -m venv .venv && .venv/bin/pip install -e .
+.venv/bin/python -m uvicorn app.main:app --port 8013
+# storefront + admin panel (/admin/) + API all served from one origin
+```
+
+The storefront lives at the repo root and is picked up automatically. For a
+container/Fly deploy whose build context is only `server/`, stage it first:
+
+```bash
+./scripts/prepare-deploy.sh   # copies the storefront into server/app/storefront
+```
+
+`PNW_STOREFRONT_DIR` overrides the lookup. Persistent data (SQLite DB +
+uploads) goes to `/data` when that path is writable, else `server/`; override
+with `PNW_DATA_DIR` / `PNW_UPLOAD_DIR`.
+
 ## Deploy
 
-The site is fully static and can be hosted on any static host (GitHub Pages, Netlify,
-Vercel, S3, etc.). Production domain: **primenutrawellness.in**.
+The full site (storefront + API + admin) runs from the single FastAPI server, so
+production is a container deploy of `server/` (Fly.io — see `fly.toml`).
+Production domain: **primenutrawellness.in**.
